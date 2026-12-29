@@ -70,7 +70,7 @@ input,select{min-height:44px;padding:6px 10px;border:1.5px solid var(--line);bor
    </div>
    <div>
     <h3>성취도 (A~E)</h3>
-    <p class="note" style="margin:0 0 8px">교사가 입력한 분할점수 기준, 성취율 = 환산 합계</p>
+    <p class="note" style="margin:0 0 8px" id="achNote">교사가 입력한 분할점수 기준</p>
     <div id="achBars"></div>
    </div>
   </div>
@@ -105,6 +105,7 @@ input,select{min-height:44px;padding:6px 10px;border:1.5px solid var(--line);bor
 .cuts{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px}
 .cuts label{display:grid;gap:4px;text-align:center;font-weight:800;font-size:20px;color:var(--gd)}
 .cuts input{text-align:center;width:100%}
+.cuts .und{font-size:15px;color:var(--mut);align-content:start;padding-top:5px}
 .cuts small{font-size:13px;font-weight:500;color:var(--mut)}
 .opt{display:grid;gap:12px;margin-top:16px}
 .opt label{display:grid;gap:4px;font-size:14px;color:var(--mut)}
@@ -125,7 +126,7 @@ input,select{min-height:44px;padding:6px 10px;border:1.5px solid var(--line);bor
    </div>
    <div class="panel">
     <h3>성취도 분할점수</h3>
-    <p>각 성취도의 최저 점수(이상)를 입력합니다. E 미만은 미도달로 표시됩니다.</p>
+    <p>나이스 분할점수 메뉴의 A~D 최저 점수(이상)를 넣습니다. D 미만은 E입니다. 미도달은 최소 성취수준 미만 학생을 따로 세는 참고용입니다.</p>
     <div class="cuts" id="cutBox"></div>
     <div class="opt">
      <label>석차 산출에 쓰는 합계 점수
@@ -133,6 +134,12 @@ input,select{min-height:44px;padding:6px 10px;border:1.5px solid var(--line);bor
        <option value="2">소수 둘째 자리까지 (셋째 자리에서 반올림)</option>
        <option value="1" selected>소수 첫째 자리까지 (둘째 자리에서 반올림)</option>
        <option value="0">정수 (첫째 자리에서 반올림)</option>
+      </select>
+     </label>
+     <label>성취도를 정하는 점수
+      <select id="achInt">
+       <option value="1">원점수 (합계를 반올림한 정수, 나이스 방식)</option>
+       <option value="0">환산 합계 그대로 (소수 포함)</option>
       </select>
      </label>
      <label class="sw" style="color:var(--ink)"><input type="checkbox" id="tieOn" checked> 합계 동점이면 수행평가 순서대로 비교 (그래도 같으면 동석차)</label>
@@ -252,7 +259,7 @@ footer{font-size:13px;color:var(--mut)}
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const GR=[10,34,66,90,100];
-const LV=['A','B','C','D','E'];
+const LV=['A','B','C','D','E'],CL=['A','B','C','D'];
 let S;
 
 function sample(){
@@ -284,14 +291,15 @@ function compute(){
   A.forEach(c=>{const v=st.s[c.id];if(v===''||v==null||isNaN(v)){miss++;conv[c.id]=0;return}
    if(+v>+c.max||+v<0)over++;const x=(+v)/(+c.max||1)*(+c.ratio||0);conv[c.id]=x;t+=x});
   const tot=Math.round(t*f+1e-9)/f;
-  return{st,tot,ach:tot/rs*100,conv,miss,over,key:[tot,...(S.tieOn?P.map(p=>Math.round(conv[p.id]*1e4)/1e4):[])]}});
+  const raw=t/rs*100;
+  return{st,tot,ach:S.achInt===false?tot/rs*100:Math.floor(raw+0.5+1e-9),conv,miss,over,key:[tot,...(S.tieOn?P.map(p=>Math.round(conv[p.id]*1e4)/1e4):[])]}});
  const cmp=(a,b)=>{for(let i=0;i<a.key.length;i++){if(b.key[i]!==a.key[i])return b.key[i]-a.key[i]}return 0};
  const sorted=[...rows].sort(cmp),N=rows.length;
  let i=0;
  while(i<N){let j=i;while(j+1<N&&cmp(sorted[i],sorted[j+1])===0)j++;
   const n=j-i+1,rank=i+1,pct=(rank+(n-1)/2)/N*100,g=GR.findIndex(x=>pct<=x+1e-9)+1;
   for(let k=i;k<=j;k++)Object.assign(sorted[k],{rank,n,pct,g});i=j+1}
- rows.forEach(r=>{const a=LV.find(l=>r.ach>=+S.cuts[l]-1e-9);r.lv=a||'미도달'});
+ rows.forEach(r=>{r.lv=CL.find(l=>r.ach>=+S.cuts[l]-1e-9)||'E';r.under=r.ach<+S.cuts.E-1e-9});
  return{rows,sorted,N,rs};
 }
 
@@ -307,7 +315,8 @@ function renderCfg(){
    <input id="r_${c.id}" data-k="ratio" type="number" min="0" step="0.5" value="${esc(c.ratio)}" aria-label="${esc(c.name)} 반영 비율">
    <span class="tools">${pf?`<button type="button" data-a="up" aria-label="위로">↑</button><button type="button" data-a="dn" aria-label="아래로">↓</button><button type="button" data-a="del" aria-label="삭제">✕</button>`:''}</span></div>`}).join('');
  $('addPerf').disabled=perfs().length>=10;
- $('cutBox').innerHTML=LV.map(l=>`<label for="cut_${l}">${l}<input id="cut_${l}" data-l="${l}" type="number" min="0" max="100" value="${esc(S.cuts[l])}"><small>이상</small></label>`).join('');
+ $('cutBox').innerHTML=CL.map(l=>`<label for="cut_${l}">${l}<input id="cut_${l}" data-l="${l}" type="number" min="0" max="100" step="0.01" value="${esc(S.cuts[l])}"><small>이상</small></label>`).join('')+`<label for="cut_E" class="und">미도달<input id="cut_E" data-l="E" type="number" min="0" max="100" step="0.01" value="${esc(S.cuts.E)}"><small>미만 (참고)</small></label>`;
+ $('achInt').value=S.achInt===false?'0':'1';
 }
 function ratioInfo(){const s=active().reduce((a,c)=>a+(+c.ratio||0),0);$('ratioSum').innerHTML=`반영 비율 합계 <span class="num ${Math.abs(s-100)<1e-9?'good':'bad'}">${+s.toFixed(2)}%</span>`}
 
@@ -325,17 +334,18 @@ function update(){
   tr.querySelector('.tot').textContent=r.tot.toFixed(S.round);
   tr.querySelector('.rk').textContent=r.n>1?`${r.rank}(${r.n})`:r.rank;
   tr.querySelector('.gd').innerHTML=`<span class="chip g${r.g}">${r.g}</span>`;
-  tr.querySelector('.lv').textContent=r.lv;
+  tr.querySelector('.lv').textContent=r.lv+(r.under?' (미도달)':'');
   A.forEach(c=>{const el=tr.querySelector(`[data-id="${c.id}"]`);if(!el)return;const v=r.st.s[c.id];el.classList.toggle('err',v!==''&&v!=null&&(isNaN(v)||+v>+c.max||+v<0))})});
  const G=[1,2,3,4,5].map(g=>{const m=rows.filter(r=>r.g===g);return{g,n:m.length,cut:m.length?Math.min(...m.map(r=>r.tot)):null,cap:N*GR[g-1]/100}});
- const L=[...LV,'미도달'].map(l=>({l,n:rows.filter(r=>r.lv===l).length}));
+ const L=LV.map(l=>({l,n:rows.filter(r=>r.lv===l).length})),U=rows.filter(r=>r.under);
  const mx=Math.max(1,...G.map(x=>x.n)),ml=Math.max(1,...L.map(x=>x.n));
  const pc=n=>N?(n/N*100).toFixed(1)+'%':'0%';
  const bar=(lab,n,max,right,p)=>`<div class="drow"><span class="dlab">${lab}</span><div class="dtrack"><div class="dbar${n/max<(p?.42:.18)?' out':''}" style="width:${Math.max(n/max*100,n?(p?24:14):0)}%">${n?n+'명'+(p?' · '+pc(n):'')+'':''}</div></div><span class="dcut num">${right}</span></div>`;
  $('gradeBars').innerHTML=N?G.map(x=>bar(x.g+'등급',x.n,mx,x.cut==null?'—':`${x.cut.toFixed(S.round)}점<small>이상</small>`)).join(''):'<p class="note">학생을 불러오면 표시됩니다.</p>';
- $('achBars').innerHTML=N?L.map(x=>bar(x.l==='미도달'?'미도달':x.l,x.n,ml,x.l==='미도달'?`${S.cuts.E}점 미만`:`${S.cuts[x.l]}점<small>이상</small>`,1)).join(''):'';
+ $('achBars').innerHTML=N?L.map(x=>bar(x.l,x.n,ml,x.l==='E'?`${S.cuts.D}점 미만`:`${S.cuts[x.l]}점<small>이상</small>`,1)).join('')+`<p class="note" style="margin:8px 0 0">최소 성취수준 ${esc(S.cuts.E)}점 미만(미도달) ${U.length}명 · E에 포함</p>`:'';
+ $('achNote').textContent=S.achInt===false?'교사가 입력한 분할점수 기준, 환산 합계로 판정':'교사가 입력한 분할점수 기준, 원점수(정수)로 판정';
  let ac=0;
- $('achTbl').innerHTML=`<table><thead><tr><th class="l">성취도</th><th>점수 범위</th><th>인원</th><th>비율</th><th>누적 비율</th></tr></thead><tbody>${L.map((x,i)=>{ac+=x.n;const lo=x.l==='미도달'?null:+S.cuts[x.l],hi=i?+S.cuts[LV[i-1]]:null;return`<tr><td class="l"><b>${x.l}</b></td><td class="num">${x.l==='미도달'?S.cuts.E+'점 미만':lo+(hi==null?'점 이상':'점 이상 ~ '+hi+'점 미만')}</td><td class="num"><b>${x.n}명</b></td><td class="num"><b>${pc(x.n)}</b></td><td class="num">${pc(ac)}</td></tr>`}).join('')}</tbody></table>`;
+ $('achTbl').innerHTML=`<table><thead><tr><th class="l">성취도</th><th>점수 범위</th><th>인원</th><th>비율</th><th>누적 비율</th></tr></thead><tbody>${L.map((x,i)=>{ac+=x.n;const lo=+S.cuts[x.l],hi=i?+S.cuts[LV[i-1]]:null;return`<tr><td class="l"><b>${x.l}</b></td><td class="num">${x.l==='E'?S.cuts.D+'점 미만':lo+(hi==null?'점 이상':'점 이상 ~ '+hi+'점 미만')}</td><td class="num"><b>${x.n}명</b></td><td class="num"><b>${pc(x.n)}</b></td><td class="num">${pc(ac)}</td></tr>`}).join('')}<tr><td class="l note">참고: 미도달</td><td class="num note">${esc(S.cuts.E)}점 미만 (E에 포함)</td><td class="num">${U.length}명</td><td class="num">${pc(U.length)}</td><td></td></tr></tbody></table>`;
  const avg=N?rows.reduce((a,r)=>a+r.tot,0)/N:0;
  $('kpis').innerHTML=[[N+'명','수강자 수'],[G[0].cut==null?'—':G[0].cut.toFixed(S.round),'1등급 컷'],[avg.toFixed(1),'평균 환산점수'],[L[0].n+'명','A 성취도']].map(([b,s])=>`<div><b class="num">${b}</b><span>${s}</span></div>`).join('');
  let cum=0;
@@ -344,13 +354,13 @@ function update(){
  const by=R.sorted;
  const det=(k,head,meta,list)=>`<details data-k="${k}"${open.has(k)?' open':''}><summary>${head}<span class="note">${meta}</span></summary><div class="ids">${list.length?list.map(r=>`<span class="num">${esc(hb(r.st))}${hasN()&&nm(r.st)?' '+esc(nm(r.st)):''} <small>${r.tot.toFixed(S.round)} · ${r.n>1?r.rank+'('+r.n+')':r.rank}</small></span>`).join(''):'<span>해당 학생 없음</span>'}</div>${list.length?`<button type="button" class="cp" data-ids="${esc(list.map(r=>hb(r.st)+(hasN()&&nm(r.st)?'\t'+nm(r.st):'')).join('\n'))}">학번 복사</button>`:''}</details>`;
  $('gList').innerHTML=G.map(x=>det('g'+x.g,`<span class="chip g${x.g}">${x.g}등급</span> ${x.n}명`,x.cut==null?'':`컷 ${x.cut.toFixed(S.round)}`,by.filter(r=>r.g===x.g))).join('');
- $('aList').innerHTML=L.map(x=>det('a'+x.l,`${x.l} ${x.n}명 · ${pc(x.n)}`,x.l==='미도달'?`${S.cuts.E}점 미만`:`${S.cuts[x.l]}점 이상`,by.filter(r=>r.lv===x.l))).join('');
+ $('aList').innerHTML=L.map(x=>det('a'+x.l,`${x.l} ${x.n}명 · ${pc(x.n)}`,x.l==='E'?`${S.cuts.D}점 미만`:`${S.cuts[x.l]}점 이상`,by.filter(r=>r.lv===x.l))).join('')+det('aU',`미도달 ${U.length}명`,`${esc(S.cuts.E)}점 미만 · E에 포함`,by.filter(r=>r.under));
  const W=[],s=active().reduce((a,c)=>a+(+c.ratio||0),0);
  if(Math.abs(s-100)>1e-9)W.push(`반영 비율 합계가 ${+s.toFixed(2)}%입니다. 100%가 되도록 맞춰 주세요.`);
  const miss=rows.filter(r=>r.miss).length,over=rows.filter(r=>r.over).length;
  if(miss)W.push(`점수가 비어 있는 학생 ${miss}명 (빈칸은 0점으로 계산 중)`);
  if(over)W.push(`만점을 넘거나 음수인 점수가 있는 학생 ${over}명 (빨간 칸 확인)`);
- const c=LV.map(l=>+S.cuts[l]);if(c.some((v,i)=>i&&v>=c[i-1]))W.push('성취도 분할점수는 A > B > C > D > E 순으로 작아져야 합니다.');
+ const c=LV.map(l=>+S.cuts[l]);if(c.some((v,i)=>i&&v>=c[i-1]))W.push('성취도 분할점수는 A > B > C > D > 미도달 기준 순으로 작아져야 합니다.');
  const tie=R.sorted.filter(r=>r.n>1).length;if(tie)W.push(`동석차 학생 ${tie}명 (중간석차로 등급 산출)`);
  $('warns').className=W.length?'band':'band ok';
  $('warnList').innerHTML=(W.length?W:['입력값에 문제가 없습니다.']).map(w=>`<li>${esc(w)}</li>`).join('');
@@ -372,6 +382,7 @@ $('compList').addEventListener('click',e=>{const b=e.target.closest('button');if
 $('addPerf').onclick=()=>{let n=1;while(S.comps.some(c=>c.id==='p'+n))n++;S.comps.push({id:'p'+n,name:'수행평가 '+(perfs().length+1),type:'pf',max:10,ratio:0});all()};
 $('midOn').onchange=e=>{S.midOn=e.target.checked;all()};
 $('round').onchange=e=>{S.round=+e.target.value;update()};
+$('achInt').onchange=e=>{S.achInt=e.target.value==='1';update()};
 $('tieOn').onchange=e=>{S.tieOn=e.target.checked;update()};
 $('cutBox').addEventListener('input',e=>{const l=e.target.dataset.l;if(l){S.cuts[l]=e.target.value;update()}});
 
@@ -549,7 +560,7 @@ sc.addEventListener('drop',e=>{e.preventDefault();sc.classList.remove('drag');lo
 document.addEventListener('click',async e=>{const b=e.target.closest('.cp');if(!b)return;try{await navigator.clipboard.writeText(b.dataset.ids);b.textContent='복사됨'}catch(err){b.textContent='복사 막힘'}setTimeout(()=>b.textContent='학번 복사',1500)});
 $('copy').onclick=async()=>{const R=compute(),A=active();
  const wn=hasN();
- const out=[['학번','반','번호',...(wn?['이름']:[]),...A.map(c=>c.name),'환산합계','석차','동석차수','등급','성취도'].join('\t'),...R.rows.map(r=>[hb(r.st),r.st.ban,r.st.no,...(wn?[nm(r.st)]:[]),...A.map(c=>r.st.s[c.id]??''),r.tot.toFixed(S.round),r.rank,r.n,r.g,r.lv].join('\t'))].join('\n');
+ const out=[['학번','반','번호',...(wn?['이름']:[]),...A.map(c=>c.name),'환산합계','원점수','석차','동석차수','등급','성취도','미도달'].join('\t'),...R.rows.map(r=>[hb(r.st),r.st.ban,r.st.no,...(wn?[nm(r.st)]:[]),...A.map(c=>r.st.s[c.id]??''),r.tot.toFixed(S.round),r.ach,r.rank,r.n,r.g,r.lv,r.under?'O':''].join('\t'))].join('\n');
  try{await navigator.clipboard.writeText(out);msg('결과를 복사했습니다. 엑셀에 붙여넣으세요.')}catch(e){msg('복사가 막혀 있습니다. 표를 직접 드래그해 복사해 주세요.')}};
 let undo=null;
 $('sample').onclick=()=>{S=sample();all();msg('예시 데이터로 되돌렸습니다.')};
