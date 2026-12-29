@@ -251,6 +251,38 @@ footer{font-size:13px;color:var(--mut)}
   <div id="aList" class="lists"></div>
  </div>
 </section>
+<style>
+#meet{background:var(--mist)}
+#meet .mgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:20px 40px;margin-top:18px}
+#meet .row{display:flex;flex-wrap:wrap;gap:10px;align-items:end;margin-bottom:14px}
+#meet .row label{display:grid;gap:4px;font-size:14px;color:var(--mut)}
+#exCuts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+#exCuts label{display:grid;gap:4px;text-align:center;font-weight:800;font-size:20px;color:var(--gd)}
+#exCuts input{text-align:center;width:100%}
+#exCuts small{font-size:13px;font-weight:500;color:var(--mut)}
+#exTbl table{background:var(--card);border-radius:14px;overflow:hidden}
+#exTbl td,#exTbl th{padding:9px 12px;position:static}
+#meet .btns{margin-top:8px}
+</style>
+<section id="meet" class="band">
+ <div class="wrap">
+  <h2>협의록 작성 도움</h2>
+  <p class="note" style="font-size:15px;margin:8px 0 0">정기시험 분할점수를 넣으면 그 시험 점수만으로 성취도별 인원을 셉니다. 표를 복사해 분할점수 협의록에 붙여 넣을 수 있어요.</p>
+  <div class="mgrid">
+   <div class="panel">
+    <div class="row">
+     <label>시험 고르기<select id="exSel"></select></label>
+    </div>
+    <div id="exCuts"></div>
+    <p class="note" id="exInfo" style="margin:12px 0 0"></p>
+   </div>
+   <div>
+    <div id="exTbl" class="scroll"></div>
+   </div>
+  </div>
+  <div class="btns"><button type="button" id="exCopyG">표 복사 (엑셀용)</button></div>
+ </div>
+</section>
 <footer class="band" style="padding-top:0"><div class="wrap">계산 기준: 환산점수 = 원점수 ÷ 만점 × 반영비율, 석차백분율 = (석차 + (동석차 인원 − 1) ÷ 2) ÷ 수강자 수 × 100. 학교 학업성적관리규정과 다른 부분이 있으면 알려 주세요. 입력값은 이 브라우저에만 저장됩니다.</div></footer>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
@@ -326,6 +358,28 @@ function renderTable(){
  $('tbl').innerHTML=`<thead><tr><th class="l">반</th><th class="l">번호</th>${sn?'<th class="l">이름</th>':''}${A.map(c=>`<th>${esc(c.name)}<small>${esc(c.max)}점 · ${esc(c.ratio)}%</small></th>`).join('')}<th>환산 합계</th><th>석차</th><th>등급</th><th>성취도</th></tr></thead><tbody>${S.students.map((st,ri)=>`<tr data-r="${ri}"><td class="l num">${esc(st.ban)}</td><td class="l num">${esc(st.no)}</td>${sn?`<td class="l">${esc(nm(st))}</td>`:''}${A.map((c,ci)=>`<td><input id="s_${ri}_${c.id}" class="num" inputmode="decimal" data-r="${ri}" data-c="${ci}" data-id="${c.id}" value="${esc(st.s[c.id]??'')}" aria-label="${esc(st.ban)}반 ${esc(st.no)}번 ${esc(c.name)}"></td>`).join('')}<td class="tot num"></td><td class="rk num"></td><td class="gd"></td><td class="lv"></td></tr>`).join('')}</tbody>`;
 }
 
+function renderMeet(){
+ const ex=S.comps.filter(c=>c.type==='ex'&&(c.id!=='mid'||S.midOn));
+ if(!ex.some(c=>c.id===S.exSel))S.exSel=ex.some(c=>c.id==='fin')?'fin':ex[0]?.id;
+ const sel=$('exSel');sel.innerHTML=ex.map(c=>`<option value="${c.id}"${c.id===S.exSel?' selected':''}>${esc(c.name)}</option>`).join('');
+ S.exCuts=S.exCuts||{};const EC=S.exCuts[S.exSel]=S.exCuts[S.exSel]||{A:'',B:'',C:'',D:''};
+ if(!$('exCuts').dataset.for||$('exCuts').dataset.for!==S.exSel){$('exCuts').dataset.for=S.exSel;
+  $('exCuts').innerHTML=CL.map(l=>`<label for="ex_${l}">${l}<input id="ex_${l}" data-l="${l}" type="number" min="0" max="100" step="0.01" placeholder="${{A:86,B:74,C:62,D:44}[l]}" value="${esc(EC[l])}"><small>이상</small></label>`).join('')}
+ const c=S.comps.find(x=>x.id===S.exSel);
+ if(!c){$('exTbl').innerHTML='';$('exInfo').textContent='정기시험 점수가 없습니다.';return}
+ const mx=+c.max||100,sc=S.students.map(st=>st.s[c.id]).filter(v=>v!==''&&v!=null&&!isNaN(v)).map(Number);
+ const cut=CL.map(l=>EC[l]===''||EC[l]==null?null:+EC[l]);
+ const n=sc.length,avg=n?sc.reduce((a,b)=>a+b,0)/n:0;
+ $('exInfo').textContent=n?`응시 ${n}명 · 평균 ${avg.toFixed(1)}점 · 최고 ${Math.max(...sc)}점 · 최저 ${Math.min(...sc)}점 (만점 ${mx}점)`:'점수가 있는 학생이 없습니다.';
+ if(cut.some(v=>v==null)||!n){$('exTbl').innerHTML='<p class="note">A~D 분할점수를 모두 넣으면 인원이 계산됩니다.</p>';S._exG='';return}
+ const pctOf=v=>v/mx*100,cnt=[0,0,0,0,0];
+ sc.forEach(v=>{const p=pctOf(v);const k=cut.findIndex(x=>p>=x-1e-9);cnt[k<0?4:k]++});
+ const pct=k=>(cnt[k]/n*100).toFixed(1)+'%',rng=k=>k===0?`${cut[0]} 이상`:k===4?`${cut[3]} 미만`:`${cut[k]} 이상 ~ ${cut[k-1]} 미만`;
+ let ac=0;
+ $('exTbl').innerHTML=`<table><thead><tr><th class="l">성취도</th><th>분할점수</th><th>인원</th><th>비율</th><th>누적 비율</th></tr></thead><tbody>${LV.map((l,k)=>{ac+=cnt[k];return`<tr><td class="l"><b>${l}</b></td><td class="num">${rng(k)}</td><td class="num"><b>${cnt[k]}명</b></td><td class="num"><b>${pct(k)}</b></td><td class="num">${(ac/n*100).toFixed(1)}%</td></tr>`}).join('')}<tr><td class="l">합계</td><td></td><td class="num"><b>${n}명</b></td><td class="num">100%</td><td></td></tr></tbody></table>`;
+
+ S._exG=[['성취도','분할점수','인원','비율'].join('\t'),...LV.map((l,k)=>[l,rng(k),cnt[k],pct(k)].join('\t')),['합계','',n,'100%'].join('\t')].join('\n');
+}
 function update(){
  ratioInfo();
  const R=compute(),{rows,N}=R,A=active();
@@ -364,6 +418,7 @@ function update(){
  const tie=R.sorted.filter(r=>r.n>1).length;if(tie)W.push(`동석차 학생 ${tie}명 (중간석차로 등급 산출)`);
  $('warns').className=W.length?'band':'band ok';
  $('warnList').innerHTML=(W.length?W:['입력값에 문제가 없습니다.']).map(w=>`<li>${esc(w)}</li>`).join('');
+ renderMeet();
  save();return R;
 }
 
@@ -558,6 +613,10 @@ sc.addEventListener('dragleave',e=>{if(!sc.contains(e.relatedTarget))sc.classLis
 sc.addEventListener('drop',e=>{e.preventDefault();sc.classList.remove('drag');loadFiles(e.dataTransfer.files)});
 
 document.addEventListener('click',async e=>{const b=e.target.closest('.cp');if(!b)return;try{await navigator.clipboard.writeText(b.dataset.ids);b.textContent='복사됨'}catch(err){b.textContent='복사 막힘'}setTimeout(()=>b.textContent='학번 복사',1500)});
+$('exSel').onchange=e=>{S.exSel=e.target.value;update()};
+$('exCuts').addEventListener('input',e=>{const l=e.target.dataset.l;if(!l)return;S.exCuts[S.exSel][l]=e.target.value;update()});
+const cpy=async(t,b,ok)=>{if(!t){msg('먼저 분할점수를 모두 넣어 주세요.');return}try{await navigator.clipboard.writeText(t);b.textContent='복사됨';setTimeout(()=>b.textContent=ok,1500)}catch(err){b.textContent='복사 막힘'}};
+$('exCopyG').onclick=e=>cpy(S._exG,e.target,'표 복사 (엑셀용)');
 $('copy').onclick=async()=>{const R=compute(),A=active();
  const wn=hasN();
  const out=[['학번','반','번호',...(wn?['이름']:[]),...A.map(c=>c.name),'환산합계','원점수','석차','동석차수','등급','성취도','미도달'].join('\t'),...R.rows.map(r=>[hb(r.st),r.st.ban,r.st.no,...(wn?[nm(r.st)]:[]),...A.map(c=>r.st.s[c.id]??''),r.tot.toFixed(S.round),r.ach,r.rank,r.n,r.g,r.lv,r.under?'O':''].join('\t'))].join('\n');
